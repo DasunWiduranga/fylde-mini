@@ -46,4 +46,9 @@ export type User = {
   /** Account credit in pounds (e.g. referral rewards), stored as Money. */
   credit: Money;
   referredBy: string | null;
+  /**
+   * True once the person who referred this user has been given their
+   * referral reward. Stops the reward being paid more than once.
+   */
+  referralRewarded: boolean;
 };

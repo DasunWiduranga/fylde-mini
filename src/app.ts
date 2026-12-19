@@ -44,8 +44,12 @@ const createOrderSchema = z.object({
   lines: z
     .array(
       z.object({
-        productId: z.number(),
-        quantity: z.number(),
+        productId: z.number().int(),
+        // BUG FIX: quantity used to accept ANY number.
+        // - 0, -1 or 1.5 were all allowed -> negative or nonsense totals
+        //   (a customer could pay less than nothing, or order half a pen).
+        // - Now it must be a whole number of at least 1.
+        quantity: z.number().int().min(1),
       }),
     )
     .min(1),
@@ -91,8 +95,16 @@ app.post("/orders", async (c) => {
 // View one order
 app.get("/orders/:id", (c) => {
   const id = Number(c.req.param("id"));
+  const userId = c.get("userId");
   const order = db.orders.find((o) => o.id === id);
-  if (!order) return c.json({ error: "Not found" }, 404);
+
+  // BUG FIX (privacy): any logged-in user could read ANY order by guessing ids.
+  // - Orders contain patient health data (e.g. weight-loss medicine).
+  // - Now you only get the order if it belongs to YOU.
+  // - We return 404 (not 403) so we don't even reveal that the order exists.
+  if (!order || order.userId !== userId) {
+    return c.json({ error: "Not found" }, 404);
+  }
   return c.json({ data: order });
 });
 
@@ -115,15 +127,32 @@ app.post("/webhooks/payment", async (c) => {
   const order = db.orders.find((o) => o.id === parsed.data.orderId);
   if (!order) return c.json({ error: "Not found" }, 404);
 
+  // BUG FIX (duplicate webhooks): the provider can send the same event twice.
+  // - Old code ran the whole "paid" logic again every time
+  //   -> the referrer got another GBP 5 on every retry.
+  // - It could also flip a "dispatched" order back to "paid".
+  // - Now we only act on orders that are still "pending".
+  // - Anything else has already been handled, so we just say "ok"
+  //   (a 200 reply stops the provider from retrying).
+  if (order.status !== "pending") {
+    return c.json({ ok: true, duplicate: true });
+  }
+
   if (parsed.data.status === "paid") {
     order.status = "paid";
     order.paymentId = parsed.data.paymentId;
 
     const customer = db.users.find((u) => u.id === order.userId);
-    if (customer?.referredBy) {
+
+    // BUG FIX (referral paid too often): the reward was given on EVERY paid
+    // order, not just the customer's first one.
+    // - `referralRewarded` remembers that this customer's referrer was paid.
+    // - So the GBP 5 is given once only, on the first paid order.
+    if (customer?.referredBy && !customer.referralRewarded) {
       const referrer = db.users.find((u) => u.id === customer.referredBy);
       if (referrer) {
         referrer.credit = (Number(referrer.credit) + REFERRAL_REWARD).toFixed(2);
+        customer.referralRewarded = true;
       }
     }
   }
