@@ -1,4 +1,4 @@
-# Fylde Mini – Submission Notes
+# Fylde Mini - Submission Notes
 
 ## How to run
 
@@ -11,18 +11,18 @@ npm run dev         # API on http://localhost:3002
 
 ---
 
-## Part 1 – Bugs found and fixed
+## Part 1 - Bugs found and fixed
 
 | # | File | What was wrong | Why it matters | Test |
 |---|------|----------------|----------------|------|
-| 1 | `src/lib/pricing.ts` – `isPriceLockActive` | Rounded down to whole days and used `<= 25`, so the lock lasted up to 25 days 23 h 59 m (almost 26 days). | Rule says exactly 25 × 24 hours. Customers got £40 off a pen they weren't entitled to. | Existing test + new boundary tests (25 d 23 h, exactly 25 d, 1 ms before) |
-| 2 | `src/lib/pricing.ts` – `computeTotals` (VAT) | VAT was calculated as if added **on top** (`price × 20 / 100`), but UK prices **include** VAT (`price × 20 / 120`). £12.00 showed £2.40 VAT instead of £2.00. | Wrong VAT on every invoice with a supplement or accessory, which means wrong VAT returns to HMRC. | Existing test + new mixed-basket test |
-| 3 | `src/lib/pricing.ts` – `computeTotals` (total) | `subtotal + delivery` added a number to a **string**, so JavaScript joined them as text: `109 + "4.99"` = `"1094.99"`. It also used `String()`, which doesn't force 2 decimals. | Customer shown or charged a completely wrong total. Every order was affected. | Existing tests (`113.99`, `153.99`) + new floating-point test |
-| 4 | `src/lib/pricing.ts` – `lastSinglePenDispatch` | Used `.find()`, which returns the **first (oldest)** dispatched pen, not the most recent. | Loyal customers who reordered on time were judged against an old dispatch, lost the lock price and were overcharged £40. | New tests |
-| 5 | `src/app.ts` – `GET /orders/:id` | No check that the order belongs to the logged-in user. Any customer could read any order by changing the id. | Orders are patient health data (special category data under UK GDPR). This is a reportable data breach. | New test (Bob gets 404 for Alice's order; Alice still gets 200) |
-| 6 | `src/app.ts` – payment webhook | Not idempotent. A retried "paid" webhook ran everything again, so the referral credit was paid again each time. It could also flip a `dispatched` order back to `paid`. | Money lost on every retry, and order status corrupted (risk of a second dispatch). | New tests (duplicate webhook, late retry after dispatch) |
-| 7 | `src/app.ts` – referral reward | £5 was given on **every** paid order from a referred customer, not just the first. Added a `referralRewarded` flag on the user. | Rule says once only, so the business kept paying referrers. | New test (two paid orders → still £5.00) |
-| 8 | `src/app.ts` – order validation | `quantity` accepted `0`, negative numbers and decimals. | Negative or £0 totals, "half a pen", and no basic sanity check on prescription medicine quantities. | New test (0, -1, 1.5 → 400) |
+| 1 | `src/lib/pricing.ts` - `isPriceLockActive` | Rounded down to whole days and used `<= 25`, so the lock lasted up to 25 days 23 h 59 m (almost 26 days). | Rule says exactly 25 × 24 hours. Customers got £40 off a pen they weren't entitled to. | Existing test + new boundary tests (25 d 23 h, exactly 25 d, 1 ms before) |
+| 2 | `src/lib/pricing.ts` - `computeTotals` (VAT) | VAT was calculated as if added **on top** (`price × 20 / 100`), but UK prices **include** VAT (`price × 20 / 120`). £12.00 showed £2.40 VAT instead of £2.00. | Wrong VAT on every invoice with a supplement or accessory, which means wrong VAT returns to HMRC. | Existing test + new mixed-basket test |
+| 3 | `src/lib/pricing.ts` - `computeTotals` (total) | `subtotal + delivery` added a number to a **string**, so JavaScript joined them as text: `109 + "4.99"` = `"1094.99"`. It also used `String()`, which doesn't force 2 decimals. | Customer shown or charged a completely wrong total. Every order was affected. | Existing tests (`113.99`, `153.99`) + new floating-point test |
+| 4 | `src/lib/pricing.ts` - `lastSinglePenDispatch` | Used `.find()`, which returns the **first (oldest)** dispatched pen, not the most recent. | Loyal customers who reordered on time were judged against an old dispatch, lost the lock price and were overcharged £40. | New tests |
+| 5 | `src/app.ts` - `GET /orders/:id` | No check that the order belongs to the logged-in user. Any customer could read any order by changing the id. | Orders are patient health data (special category data under UK GDPR). This is a reportable data breach. | New test (Bob gets 404 for Alice's order; Alice still gets 200) |
+| 6 | `src/app.ts` - payment webhook | Not idempotent. A retried "paid" webhook ran everything again, so the referral credit was paid again each time. It could also flip a `dispatched` order back to `paid`. | Money lost on every retry, and order status corrupted (risk of a second dispatch). | New tests (duplicate webhook, late retry after dispatch) |
+| 7 | `src/app.ts` - referral reward | £5 was given on **every** paid order from a referred customer, not just the first. Added a `referralRewarded` flag on the user. | Rule says once only, so the business kept paying referrers. | New test (two paid orders → still £5.00) |
+| 8 | `src/app.ts` - order validation | `quantity` accepted `0`, negative numbers and decimals. | Negative or £0 totals, "half a pen", and no basic sanity check on prescription medicine quantities. | New test (0, -1, 1.5 → 400) |
 
 **Extra change:** all money maths in `computeTotals` now uses whole pence (integers) to avoid floating-point errors (`0.1 + 0.2 = 0.30000000000000004`).
 
@@ -34,7 +34,7 @@ npm run dev         # API on http://localhost:3002
 
 ---
 
-## Part 2 – `nextDispatchDate`
+## Part 2 - `nextDispatchDate`
 
 **Approach**
 1. Use the built-in `Intl.DateTimeFormat` with `timeZone: "Europe/London"` to get the **UK date and hour** of the approval. This handles GMT/BST automatically, so no new dependency is needed.
